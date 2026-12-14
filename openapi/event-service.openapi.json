@@ -1,0 +1,1975 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "TaborApp Event Service",
+    "description": "\nDogodki Rodu bistre Savinje in prijave članov nanje.\n\nVse napake imajo obliko `{\"error\": {\"code\": \"...\", \"message\": \"...\"}}`.\nAvtentikacija: `Authorization: Bearer <dostopni žeton Keycloak>`.\n",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/health/live": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Liveness",
+        "description": "Vrne 200, če proces teče.",
+        "operationId": "live_health_live_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Live Health Live Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Readiness",
+        "description": "Preveri povezavo do lastne baze (SELECT 1). Ob napaki vrne 503.",
+        "operationId": "ready_health_ready_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {},
+                "example": {
+                  "status": "ready",
+                  "checks": {
+                    "database": "ok"
+                  },
+                  "circuit_breakers": {}
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Baza ni dosegljiva",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": "not_ready",
+                  "checks": {
+                    "database": "error: TimeoutError"
+                  },
+                  "circuit_breakers": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/events": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Seznam dogodkov",
+        "description": "Javna končna točka. Neprijavljeni obiskovalci vidijo samo javne dogodke (`is_public`), člani in administratorji vse. Filtra `from` in `to` omejita časovno obdobje. Vsak dogodek vsebuje tudi število prostih mest (`free_spots`).",
+        "operationId": "list_events_api_events_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Dogodki, ki se končajo po tem času",
+              "title": "From"
+            },
+            "description": "Dogodki, ki se končajo po tem času"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Dogodki, ki se začnejo pred tem časom",
+              "title": "To"
+            },
+            "description": "Dogodki, ki se začnejo pred tem časom"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "description": "Največje število zapisov",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "Največje število zapisov"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Odmik od začetka seznama",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Odmik od začetka seznama"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Poslan žeton ni veljaven.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Poslan žeton ni veljaven."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Podatki niso veljavni.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "validation_error",
+                    "message": "Podatki niso veljavni."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Ustvari dogodek",
+        "description": "Ustvari nov dogodek s statusom `SCHEDULED`. Samo za administratorje.",
+        "operationId": "create_event_api_events_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Manjka ali neveljaven dostopni žeton.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Manjka ali neveljaven dostopni žeton."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Nimate pravic za to dejanje.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "Nimate pravic za to dejanje."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Podatki niso veljavni.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "validation_error",
+                    "message": "Podatki niso veljavni."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/events/{event_id}": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Podrobnosti dogodka",
+        "description": "Vrne dogodek. Nejavni dogodki so neprijavljenim nevidni (404).",
+        "operationId": "get_event_api_events__event_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Poslan žeton ni veljaven.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Poslan žeton ni veljaven."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vir ne obstaja.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "message": "Vir ne obstaja."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Uredi dogodek",
+        "description": "Zamenja vse podatke dogodka. Kapaciteta ne sme biti manjša od števila prijavljenih.",
+        "operationId": "update_event_api_events__event_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Manjka ali neveljaven dostopni žeton.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Manjka ali neveljaven dostopni žeton."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Nimate pravic za to dejanje.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "Nimate pravic za to dejanje."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vir ne obstaja.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "message": "Vir ne obstaja."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Kapaciteta je manjša od števila že prijavljenih.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "conflict",
+                    "message": "Kapaciteta je manjša od števila že prijavljenih."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Podatki niso veljavni.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "validation_error",
+                    "message": "Podatki niso veljavni."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/events/{event_id}/reschedule": {
+      "post": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Prestavi dogodek",
+        "description": "Nastavi nov termin dogodka. Preklicanega dogodka ni mogoče prestaviti (409).",
+        "operationId": "reschedule_event_api_events__event_id__reschedule_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RescheduleIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Manjka ali neveljaven dostopni žeton.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Manjka ali neveljaven dostopni žeton."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Nimate pravic za to dejanje.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "Nimate pravic za to dejanje."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vir ne obstaja.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "message": "Vir ne obstaja."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Zahteva je v sporu s trenutnim stanjem.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "conflict",
+                    "message": "Zahteva je v sporu s trenutnim stanjem."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Podatki niso veljavni.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "validation_error",
+                    "message": "Podatki niso veljavni."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/events/{event_id}/cancel": {
+      "post": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Prekliči dogodek",
+        "description": "Nastavi status `CANCELLED`. Ponovni preklic vrne 409.",
+        "operationId": "cancel_event_api_events__event_id__cancel_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Manjka ali neveljaven dostopni žeton.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Manjka ali neveljaven dostopni žeton."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Nimate pravic za to dejanje.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "Nimate pravic za to dejanje."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vir ne obstaja.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "message": "Vir ne obstaja."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Zahteva je v sporu s trenutnim stanjem.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "conflict",
+                    "message": "Zahteva je v sporu s trenutnim stanjem."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/events/{event_id}/registrations": {
+      "post": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Prijava na dogodek",
+        "description": "Ključni primer uporabe. Storitev pri Member Service preveri, ali je član potrjen (`ACTIVE`); klic ima časovno omejitev, ponovne poskuse in circuit breaker. Če Member Service ni dosegljiv, se uporabi rezervni scenarij: zaupa se vlogi `clan` iz žetona, prijava se shrani z `verified=false`, odgovor pa vsebuje `degraded: true`. Podvojena prijava in polna kapaciteta vrneta 409.",
+        "operationId": "register_api_events__event_id__registrations_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationCreated"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Manjka ali neveljaven dostopni žeton.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Manjka ali neveljaven dostopni žeton."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Član ni potrjen (status ni ACTIVE) ali nima vloge clan.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "Član ni potrjen (status ni ACTIVE) ali nima vloge clan."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vir ne obstaja.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "message": "Vir ne obstaja."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Že prijavljeni, dogodek je poln, preklican ali končan.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "conflict",
+                    "message": "Že prijavljeni, dogodek je poln, preklican ali končan."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Prijave so izklopljene z zastavico registrations_enabled.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "service_unavailable",
+                    "message": "Prijave so izklopljene z zastavico registrations_enabled."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Seznam prijavljenih",
+        "description": "Aktivne prijave na dogodek. Samo za administratorje.",
+        "operationId": "event_registrations_api_events__event_id__registrations_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "description": "Največje število zapisov",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "Največje število zapisov"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Odmik od začetka seznama",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Odmik od začetka seznama"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Manjka ali neveljaven dostopni žeton.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Manjka ali neveljaven dostopni žeton."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Nimate pravic za to dejanje.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "Nimate pravic za to dejanje."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vir ne obstaja.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "message": "Vir ne obstaja."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/events/{event_id}/registrations/me": {
+      "delete": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Odjava z dogodka",
+        "description": "Prekliče aktivno prijavo prijavljenega člana.",
+        "operationId": "unregister_api_events__event_id__registrations_me_delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Manjka ali neveljaven dostopni žeton.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Manjka ali neveljaven dostopni žeton."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Nimate pravic za to dejanje.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "Nimate pravic za to dejanje."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Na ta dogodek niste prijavljeni.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "message": "Na ta dogodek niste prijavljeni."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/events/{event_id}/registrations.csv": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Izvoz prijavljenih v CSV",
+        "description": "Seznam aktivnih prijav na dogodek kot CSV (ločilo `;`, UTF-8 z BOM).",
+        "operationId": "event_registrations_csv_api_events__event_id__registrations_csv_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/csv": {
+                "example": "ime;sub;preverjeno;prijavljen\nŽiga Čuš;..."
+              }
+            }
+          },
+          "401": {
+            "description": "Manjka ali neveljaven dostopni žeton.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Manjka ali neveljaven dostopni žeton."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Nimate pravic za to dejanje.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "Nimate pravic za to dejanje."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vir ne obstaja.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "message": "Vir ne obstaja."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/registrations/me": {
+      "get": {
+        "tags": [
+          "registrations"
+        ],
+        "summary": "Moje prijave",
+        "description": "Aktivne prijave prijavljenega člana skupaj s povzetkom dogodka.",
+        "operationId": "my_registrations_api_registrations_me_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "description": "Največje število zapisov",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "Največje število zapisov"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Odmik od začetka seznama",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Odmik od začetka seznama"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyRegistrationPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Manjka ali neveljaven dostopni žeton.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Manjka ali neveljaven dostopni žeton."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Nimate pravic za to dejanje.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "forbidden",
+                    "message": "Nimate pravic za to dejanje."
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ErrorBody": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ErrorBody"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorBody"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "title": "ErrorResponse"
+      },
+      "EventIn": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 10000,
+            "title": "Description",
+            "default": ""
+          },
+          "location": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Location"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ends At"
+          },
+          "contact_name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Contact Name"
+          },
+          "contact_email": {
+            "type": "string",
+            "format": "email",
+            "title": "Contact Email"
+          },
+          "capacity": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity",
+            "description": "Prazno pomeni neomejeno"
+          },
+          "is_public": {
+            "type": "boolean",
+            "title": "Is Public",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "location",
+          "starts_at",
+          "ends_at",
+          "contact_name",
+          "contact_email"
+        ],
+        "title": "EventIn",
+        "examples": [
+          {
+            "capacity": 30,
+            "contact_email": "ana.novak@example.com",
+            "contact_name": "Ana Novak",
+            "description": "Celodnevni izlet z orientacijo. S seboj malica in pohodni čevlji.",
+            "ends_at": "2026-12-05T16:00:00Z",
+            "is_public": true,
+            "location": "Gora Oljka",
+            "starts_at": "2026-12-05T08:00:00Z",
+            "title": "Jesenski izlet na Goro Oljko"
+          }
+        ]
+      },
+      "EventOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "location": {
+            "type": "string",
+            "title": "Location"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ends At"
+          },
+          "contact_name": {
+            "type": "string",
+            "title": "Contact Name"
+          },
+          "contact_email": {
+            "type": "string",
+            "title": "Contact Email"
+          },
+          "capacity": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity"
+          },
+          "is_public": {
+            "type": "boolean",
+            "title": "Is Public"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EventStatus"
+          },
+          "registered_count": {
+            "type": "integer",
+            "title": "Registered Count"
+          },
+          "free_spots": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Free Spots",
+            "description": "Prosta mesta; null pri neomejeni kapaciteti"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "description",
+          "location",
+          "starts_at",
+          "ends_at",
+          "contact_name",
+          "contact_email",
+          "capacity",
+          "is_public",
+          "status",
+          "registered_count",
+          "free_spots",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "EventOut",
+        "examples": [
+          {
+            "capacity": 30,
+            "contact_email": "ana.novak@example.com",
+            "contact_name": "Ana Novak",
+            "created_at": "2026-11-01T10:00:00Z",
+            "description": "Celodnevni izlet z orientacijo. S seboj malica in pohodni čevlji.",
+            "ends_at": "2026-12-05T16:00:00Z",
+            "free_spots": 18,
+            "id": "3d0f7f4e-6a0f-4a39-bd0f-5d1c4c3a9e01",
+            "is_public": true,
+            "location": "Gora Oljka",
+            "registered_count": 12,
+            "starts_at": "2026-12-05T08:00:00Z",
+            "status": "SCHEDULED",
+            "title": "Jesenski izlet na Goro Oljko",
+            "updated_at": "2026-11-01T10:00:00Z"
+          }
+        ]
+      },
+      "EventPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EventOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "examples": [
+              1
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit",
+            "examples": [
+              50
+            ]
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset",
+            "examples": [
+              0
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "EventPage"
+      },
+      "EventStatus": {
+        "type": "string",
+        "enum": [
+          "SCHEDULED",
+          "CANCELLED"
+        ],
+        "title": "EventStatus"
+      },
+      "EventSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "location": {
+            "type": "string",
+            "title": "Location"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ends At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EventStatus"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "location",
+          "starts_at",
+          "ends_at",
+          "status"
+        ],
+        "title": "EventSummary"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "MyRegistrationOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "event_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Event Id"
+          },
+          "member_sub": {
+            "type": "string",
+            "title": "Member Sub"
+          },
+          "member_name": {
+            "type": "string",
+            "title": "Member Name"
+          },
+          "verified": {
+            "type": "boolean",
+            "title": "Verified"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
+          },
+          "event": {
+            "$ref": "#/components/schemas/EventSummary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "event_id",
+          "member_sub",
+          "member_name",
+          "verified",
+          "created_at",
+          "cancelled_at",
+          "event"
+        ],
+        "title": "MyRegistrationOut",
+        "examples": [
+          {
+            "created_at": "2026-11-14T18:30:00Z",
+            "event_id": "3d0f7f4e-6a0f-4a39-bd0f-5d1c4c3a9e01",
+            "id": "a9b1f2b0-52b0-4f0c-8a55-b3c1a5f2d210",
+            "member_name": "Žiga Čuš",
+            "member_sub": "0b8f3c2e-9d1a-4c55-8a51-2f0c8f0f7a10",
+            "verified": true
+          }
+        ]
+      },
+      "MyRegistrationPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MyRegistrationOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "examples": [
+              1
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit",
+            "examples": [
+              50
+            ]
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset",
+            "examples": [
+              0
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "MyRegistrationPage"
+      },
+      "RegistrationCreated": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "event_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Event Id"
+          },
+          "member_sub": {
+            "type": "string",
+            "title": "Member Sub"
+          },
+          "member_name": {
+            "type": "string",
+            "title": "Member Name"
+          },
+          "verified": {
+            "type": "boolean",
+            "title": "Verified"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
+          },
+          "degraded": {
+            "type": "boolean",
+            "title": "Degraded",
+            "description": "true, če Member Service ni bil dosegljiv in bo prijava preverjena naknadno"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "event_id",
+          "member_sub",
+          "member_name",
+          "verified",
+          "created_at",
+          "cancelled_at",
+          "degraded"
+        ],
+        "title": "RegistrationCreated",
+        "examples": [
+          {
+            "created_at": "2026-11-14T18:30:00Z",
+            "degraded": false,
+            "event_id": "3d0f7f4e-6a0f-4a39-bd0f-5d1c4c3a9e01",
+            "id": "a9b1f2b0-52b0-4f0c-8a55-b3c1a5f2d210",
+            "member_name": "Žiga Čuš",
+            "member_sub": "0b8f3c2e-9d1a-4c55-8a51-2f0c8f0f7a10",
+            "verified": true
+          },
+          {
+            "created_at": "2026-11-14T18:30:00Z",
+            "degraded": true,
+            "event_id": "3d0f7f4e-6a0f-4a39-bd0f-5d1c4c3a9e01",
+            "id": "a9b1f2b0-52b0-4f0c-8a55-b3c1a5f2d210",
+            "member_name": "Žiga Čuš",
+            "member_sub": "0b8f3c2e-9d1a-4c55-8a51-2f0c8f0f7a10",
+            "verified": false
+          }
+        ]
+      },
+      "RegistrationOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "event_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Event Id"
+          },
+          "member_sub": {
+            "type": "string",
+            "title": "Member Sub"
+          },
+          "member_name": {
+            "type": "string",
+            "title": "Member Name"
+          },
+          "verified": {
+            "type": "boolean",
+            "title": "Verified"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "event_id",
+          "member_sub",
+          "member_name",
+          "verified",
+          "created_at",
+          "cancelled_at"
+        ],
+        "title": "RegistrationOut",
+        "examples": [
+          {
+            "created_at": "2026-11-14T18:30:00Z",
+            "event_id": "3d0f7f4e-6a0f-4a39-bd0f-5d1c4c3a9e01",
+            "id": "a9b1f2b0-52b0-4f0c-8a55-b3c1a5f2d210",
+            "member_name": "Žiga Čuš",
+            "member_sub": "0b8f3c2e-9d1a-4c55-8a51-2f0c8f0f7a10",
+            "verified": true
+          }
+        ]
+      },
+      "RegistrationPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RegistrationOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "examples": [
+              1
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit",
+            "examples": [
+              50
+            ]
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset",
+            "examples": [
+              0
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "RegistrationPage"
+      },
+      "RescheduleIn": {
+        "properties": {
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ends At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "starts_at",
+          "ends_at"
+        ],
+        "title": "RescheduleIn",
+        "examples": [
+          {
+            "ends_at": "2026-12-12T16:00:00Z",
+            "starts_at": "2026-12-12T08:00:00Z"
+          }
+        ]
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "description": "Dostopni žeton Keycloak (realm taborapp)",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

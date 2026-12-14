@@ -1,0 +1,9 @@
+.env
+*.secret.*
+.DS_Store
+
+# personal material, kept only locally (not part of the published documentation)
+predstavitev/
+razlaga/
+zakljucek-projekta.md
+porocilo-osnutek.md
