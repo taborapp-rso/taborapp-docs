@@ -46,7 +46,7 @@ flowchart TB
 
 Poti `/internal/*` nimajo vnosa v `HTTPRoute`, zato so dosegljive samo znotraj gruče.
 
-## Mape (bodoči repozitoriji)
+## Mape
 
 | Mapa | Vsebina |
 |------|---------|
